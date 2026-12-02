@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any
 import wave
@@ -170,7 +171,29 @@ def inspect_wav(audio_path: Path) -> dict[str, Any]:
         channels = wf.getnchannels()
         sample_width_bytes = wf.getsampwidth()
         nominal_hz = float(wf.getframerate())
-        sample_frames = wf.getnframes()
+        header_frames = wf.getnframes()
+
+    sample_frames = header_frames
+    try:
+        with audio_path.open("rb") as wav_file:
+            wav_file.seek(12)
+            while True:
+                chunk_header = wav_file.read(8)
+                if len(chunk_header) != 8:
+                    break
+                chunk_id = chunk_header[:4]
+                chunk_size = int.from_bytes(chunk_header[4:], "little")
+                if chunk_id == b"data":
+                    if chunk_size > 0 and chunk_size <= audio_path.stat().st_size - wav_file.tell():
+                        sample_frames = chunk_size // (channels * sample_width_bytes)
+                    else:
+                        sample_frames = (
+                            audio_path.stat().st_size - wav_file.tell()
+                        ) // (channels * sample_width_bytes)
+                    break
+                wav_file.seek(chunk_size + (chunk_size & 1), 1)
+    except OSError:
+        pass
 
     if sample_frames <= 0:
         raise cm.ClockError(f"{audio_path} contains 0 audio frames.")
@@ -201,8 +224,11 @@ def run_clock_analysis(
     nominal_hz = wav_info["nominal_hz"]
     sample_frames = wav_info["sample_frames"]
 
-    # Use measured wall-clock elapsed time if supplied; otherwise fall back to nominal duration
+    # WAV duration is only a nominal fallback, not an independent clock measurement.
     actual_elapsed_s = elapsed_s if elapsed_s is not None else wav_info["nominal_duration_s"]
+    elapsed_basis = (
+        "provided_elapsed_s" if elapsed_s is not None else "nominal_wav_duration_assumed"
+    )
 
     # 1. Codec clock rate & crystal drift (Stage D)
     actual_hz = cm.sample_rate_from_count(samples=sample_frames, elapsed_s=actual_elapsed_s)
@@ -212,6 +238,7 @@ def run_clock_analysis(
     session_drift_s = cm.drift_seconds(ppm=ppm, seconds=session_s)
     session_surplus = cm.surplus_samples(nominal_hz=nominal_hz, ppm=ppm, seconds=session_s)
     shelf_life_min = cm.minutes_to_exhaust(budget_s=budget_s, ppm=ppm)
+    shelf_life_unbounded = math.isinf(shelf_life_min)
 
     # 2. Grid quantisation floor (Stage A/C)
     f_ms = cm.frame_ms(fps=fps)
@@ -255,12 +282,11 @@ def run_clock_analysis(
         capture_s=sample_event["t_vision_capture"],
         available_s=sample_event["t_vision_available"],
     )
-    clk_agree_ms = cm.clock_agreement_ms([0.0, actual_elapsed_s], [0.0, actual_elapsed_s])
-
     return {
         "wav_metadata": wav_info,
         "clock_drift": {
-            "elapsed_wall_s": actual_elapsed_s,
+            "elapsed_s": actual_elapsed_s,
+            "elapsed_basis": elapsed_basis,
             "actual_hz": actual_hz,
             "ppm": ppm,
             "seconds_per_hour": sec_per_hr,
@@ -268,7 +294,12 @@ def run_clock_analysis(
             "session_drift_s": session_drift_s,
             "session_surplus_samples": session_surplus,
             "budget_s": budget_s,
-            "minutes_to_exhaust_budget": shelf_life_min,
+            "minutes_to_exhaust_budget": (
+                None if shelf_life_unbounded else shelf_life_min
+            ),
+            "minutes_to_exhaust_budget_status": (
+                "unbounded_zero_drift" if shelf_life_unbounded else "finite"
+            ),
         },
         "quantisation_floor": {
             "fps": fps,
@@ -284,7 +315,10 @@ def run_clock_analysis(
         },
         "stamp_validation": {
             "missing_fields": missing_fields,
-            "clock_agreement_ms": clk_agree_ms,
+            "clock_agreement_ms": None,
+            "clock_agreement_status": (
+                "not_measured: provide simultaneous readings from two processes"
+            ),
             "vision_queue_ms": vision_queue_ms,
             "audio_stamp_triple": audio_triple,
         },
@@ -406,7 +440,9 @@ def main_clock_model() -> None:
         aud_rungs_ms=tuple(args.aud_rungs),
     )
 
-    args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    args.output.write_text(
+        json.dumps(report, indent=2, allow_nan=False), encoding="utf-8"
+    )
     print(f"Clock report saved to {args.output}")
 
 
@@ -463,7 +499,9 @@ def main_skew_calib() -> None:
         threshold_ratio=args.threshold,
     )
 
-    args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    args.output.write_text(
+        json.dumps(result, indent=2, allow_nan=False), encoding="utf-8"
+    )
     print(f"Calibration written to {args.output}")
 
 

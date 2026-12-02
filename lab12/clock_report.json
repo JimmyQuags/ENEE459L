@@ -1,22 +1,24 @@
 {
   "wav_metadata": {
-    "audio_file": "test_voice.wav",
+    "audio_file": "recording.wav",
     "channels": 1,
     "sample_width_bytes": 2,
-    "nominal_hz": 44100.0,
-    "sample_frames": 441000,
-    "nominal_duration_s": 10.0
+    "nominal_hz": 16000.0,
+    "sample_frames": 238000,
+    "nominal_duration_s": 14.875
   },
   "clock_drift": {
-    "elapsed_wall_s": 9.995,
-    "actual_hz": 44122.06103051526,
-    "ppm": 500.2501250625535,
-    "seconds_per_hour": 1.8009004502251924,
+    "elapsed_s": 14.875,
+    "elapsed_basis": "nominal_wav_duration_assumed",
+    "actual_hz": 16000.0,
+    "ppm": 0.0,
+    "seconds_per_hour": 0.0,
     "session_minutes": 110.0,
-    "session_drift_s": 3.3016508254128527,
-    "session_surplus_samples": 145602.8014007068,
+    "session_drift_s": 0.0,
+    "session_surplus_samples": 0.0,
     "budget_s": 0.25,
-    "minutes_to_exhaust_budget": 8.329166666666298
+    "minutes_to_exhaust_budget": null,
+    "minutes_to_exhaust_budget_status": "unbounded_zero_drift"
   },
   "quantisation_floor": {
     "fps": 30.0,
@@ -53,7 +55,8 @@
   },
   "stamp_validation": {
     "missing_fields": [],
-    "clock_agreement_ms": 0.0,
+    "clock_agreement_ms": null,
+    "clock_agreement_status": "not_measured: provide simultaneous readings from two processes",
     "vision_queue_ms": 100.0,
     "audio_stamp_triple": {
       "capture_s": 0.0,

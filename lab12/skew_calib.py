@@ -414,4 +414,41 @@ def summaries_agree(stated: dict[str, Any], recomputed: dict[str, Any],
                - _finite(recomputed[k], f"recomputed[{k!r}]")) > tol:
             out.append(k)
     return out
+
+
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+    import json
+
+    parser = argparse.ArgumentParser(
+        description="Extract audio blows and run A/V skew calibration."
+    )
+    parser.add_argument("audio_file", type=Path)
+    parser.add_argument("-v", "--vision", required=True)
+    parser.add_argument("-o", "--output", type=Path, default=Path("calibration_output.json"))
+    parser.add_argument("--meta", type=Path, default=Path("capture_meta.json"))
+    parser.add_argument("--hop-ms", type=float, default=100.0)
+    parser.add_argument("--frame-ms", type=float, default=33.333)
+    parser.add_argument("--window-s", type=float, default=0.100)
+    parser.add_argument("--min-distance-s", type=float, default=0.25)
+    parser.add_argument("--threshold", type=float, default=0.25)
+    args = parser.parse_args()
+
+    import main as lab_main
+
+    vision_s = lab_main.load_vision_timestamps(str(args.vision), meta_path=args.meta)
+    result = lab_main.run_pipeline(
+        audio_path=args.audio_file,
+        vision_decided_s=vision_s,
+        hop_ms=args.hop_ms,
+        frame_ms=args.frame_ms,
+        window_s=args.window_s,
+        min_distance_s=args.min_distance_s,
+        threshold_ratio=args.threshold,
+    )
+    args.output.write_text(
+        json.dumps(result, indent=2, allow_nan=False), encoding="utf-8"
+    )
+    print(f"Calibration written to {args.output}")
     

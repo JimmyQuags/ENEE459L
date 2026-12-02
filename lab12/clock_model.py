@@ -497,4 +497,56 @@ def stamps_complete(event: dict[str, Any],
     if not isinstance(event, dict):
         raise ClockError(f"event is {type(event).__name__}, not an object.")
     return [k for k in required if event.get(k) is None]
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(
+        description="Analyze codec clock drift and clock-model timing floors."
+    )
+    parser.add_argument("audio_file", type=Path)
+    parser.add_argument("-o", "--output", type=Path, default=Path("clock_report.json"))
+    parser.add_argument(
+        "--elapsed-s",
+        type=float,
+        default=None,
+        help="Measured time between the first and last audio samples, not recorder process runtime.",
+    )
+    parser.add_argument("--fps", type=float, default=30.0)
+    parser.add_argument("--hop-ms", type=float, default=100.0)
+    parser.add_argument("--budget-s", type=float, default=0.25)
+    parser.add_argument("--session-minutes", type=float, default=110.0)
+    parser.add_argument(
+        "--cam-rungs",
+        type=float,
+        nargs=4,
+        default=(16.333, 100.0, 15.0, 35.0),
+    )
+    parser.add_argument(
+        "--aud-rungs",
+        type=float,
+        nargs=4,
+        default=(350.0, 100.0, 62.0, 200.0),
+    )
+    args = parser.parse_args()
+
+    import main as lab_main
+
+    report = lab_main.run_clock_analysis(
+        audio_path=args.audio_file,
+        elapsed_s=args.elapsed_s,
+        fps=args.fps,
+        hop_ms=args.hop_ms,
+        budget_s=args.budget_s,
+        session_minutes=args.session_minutes,
+        cam_rungs_ms=tuple(args.cam_rungs),
+        aud_rungs_ms=tuple(args.aud_rungs),
+    )
+    args.output.write_text(
+        json.dumps(report, indent=2, allow_nan=False), encoding="utf-8"
+    )
+    print(f"Clock report saved to {args.output}")
     

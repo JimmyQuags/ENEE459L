@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -103,9 +104,15 @@ def capture_av(
     except KeyboardInterrupt:
         pass
     finally:
-        # Stop audio recording cleanly so the WAV header finalizes
-        audio_proc.terminate()
-        audio_proc.wait(timeout=3)
+        # SIGINT lets arecord finalize the RIFF/WAV header; SIGTERM does not
+        # reliably update the header when the duration is controlled here.
+        if audio_proc.poll() is None:
+            audio_proc.send_signal(signal.SIGINT)
+            try:
+                audio_proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                audio_proc.terminate()
+                audio_proc.wait(timeout=3)
         t_audio_end = time.monotonic()
         cap.release()
 
